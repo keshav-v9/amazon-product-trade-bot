@@ -1,0 +1,305 @@
+# Frozen company basket (the video's list). Do not add, drop or reweight after outcomes are seen.
+#
+# SEC fields (cik, exchange, filer_type, fiscal_year_end) are checked against EDGAR by
+# `rt universe verify`, which writes outputs/universe_verification.csv and fails on any mismatch.
+# Fiscal calendars are generated from (calendar, fy_anchor) and verified against every
+# period-of-report date in the company's 10-K/10-Q filings (config/fiscal_calendars.csv).
+#
+# Brands map to McAuley `store` names by EXACT match. Split/licensed brand names use
+# category_files / title_include / title_exclude so each listing goes to the company that owns
+# that product line. `since`/`until` bound acquisitions/divestitures inside the study window;
+# reviews outside [since, until] do not count toward the company.
+
+companies:
+  - company: Logitech International S.A.
+    ticker: LOGI
+    cik: 1032975
+    exchange: Nasdaq
+    filer_type: 10-K
+    fiscal_year_end: "0331"
+    calendar: month_end
+    fy_anchor: "03-31"
+    sector_etf: XLY
+    storefronts: []  # unverified: no Amazon access this run (outputs/limitations.md)
+    brands:
+      - {name: Logitech, stores: [Logitech]}
+      - {name: Logitech G, stores: [Logitech G]}
+      - {name: Ultimate Ears, stores: [Ultimate Ears]}
+      - {name: Jaybird, stores: [Jaybird], since: "2016-04-12"}
+      - {name: ASTRO Gaming, stores: [ASTRO Gaming], since: "2017-08-11"}
+      - {name: Blue Microphones, stores: [Logitech for Creators, Blue Microphones], since: "2018-08-01"}
+
+  - company: SharkNinja, Inc.
+    ticker: SN
+    cik: 1993004
+    exchange: NYSE
+    filer_type: 20-F
+    fiscal_year_end: "1231"
+    calendar: month_end
+    fy_anchor: "12-31"
+    sector_etf: XLY
+    storefronts: []  # unverified: no Amazon access this run (outputs/limitations.md)
+    brands:
+      - {name: Shark, stores: [Shark]}
+      - {name: Ninja, stores: [Ninja]}
+
+  - company: Helen of Troy Limited
+    ticker: HELE
+    cik: 916789
+    exchange: Nasdaq
+    filer_type: 10-K
+    fiscal_year_end: "0228"
+    calendar: month_end
+    fy_anchor: "02-28"
+    sector_etf: XLY
+    storefronts: []  # unverified: no Amazon access this run (outputs/limitations.md)
+    brands:
+      - {name: OXO, stores: [OXO]}
+      - {name: Hydro Flask, stores: [Hydro Flask], since: "2016-03-18"}
+      - {name: PUR, stores: [PUR]}
+      - {name: Hot Tools, stores: [HOT TOOLS]}
+      - {name: Osprey, stores: [Osprey], since: "2021-12-29"}
+      - {name: Drybar, stores: [The Drybar, Drybar], since: "2022-01-24"}
+      - {name: Curlsmith, stores: [CURLSMITH], since: "2022-04-22"}
+      - name: Revlon (licensed hair appliances)
+        stores: [REVLON]
+        title_include: "dryer|hair ?brush|volumi|straighten|flat ?iron|curl|hot air|blow|styler|crimp|wand|one[- ]step|salon|heated|waver|hot brush|detangl"
+        title_exclude: "nail|lip|mascara|foundation|polish|eyeliner|concealer|powder|shadow|tweezer|clipper|hair ?colou?r|dye|makeup|blush|bronzer|primer|brow|lash|perfume|fragrance|cuticle"
+        note: "Revlon cosmetics belong to Revlon, Inc.; HELE licenses Revlon for hair appliances only"
+      - name: Braun (licensed health)
+        stores: [Braun]
+        title_include: "thermometer|thermoscan|forehead|blood pressure|humidifier|nasal aspirator"
+        note: "Braun shavers/epilators are P&G; Braun kitchen is De'Longhi (excluded)"
+      - name: Honeywell (licensed home environment)
+        stores: [Honeywell]
+        title_include: "\\bfans?\\b|heater|humidifier|purifier|dehumidifier|air cleaner|evaporative|cool mist|warm mist|wick|hepa"
+        title_exclude: "thermostat|furnace|hvac|safe\\b|smoke|alarm|security|headset|lock|ear ?plug|scanner|respirator|glove|doorbell|chime|uvex|mask|leak|detector|sensor|camera|ceiling|water heater"
+        note: "Honeywell thermostats/security (Resideo), PPE and scanners are other companies"
+      - name: Vicks (licensed devices)
+        stores: [Vicks]
+        title_include: "humidifier|vaporizer|thermometer|steam inhaler|vapo ?pads|scent pads|waterless|nebuli|\\bfilters?\\b|diffuser"
+        note: "Vicks OTC medicines are P&G"
+
+  - company: Hamilton Beach Brands Holding Company
+    ticker: HBB
+    cik: 1709164
+    exchange: NYSE
+    filer_type: 10-K
+    fiscal_year_end: "1231"
+    calendar: month_end
+    fy_anchor: "12-31"
+    sector_etf: XLY
+    storefronts: []  # unverified: no Amazon access this run (outputs/limitations.md)
+    brands:
+      - {name: Hamilton Beach, stores: [Hamilton Beach, Hamilton Beach Professional]}
+      - {name: Proctor Silex, stores: [Proctor Silex]}
+
+  - company: Newell Brands Inc.
+    ticker: NWL
+    cik: 814453
+    exchange: Nasdaq
+    filer_type: 10-K
+    fiscal_year_end: "1231"
+    calendar: month_end
+    fy_anchor: "12-31"
+    sector_etf: XLY
+    storefronts: []  # unverified: no Amazon access this run (outputs/limitations.md)
+    brands:
+      - {name: Rubbermaid, stores: [Rubbermaid, Rubbermaid Commercial Products]}
+      - {name: Sharpie, stores: [SHARPIE, Sharpie]}
+      - {name: Paper Mate, stores: [Paper Mate]}
+      - {name: EXPO, stores: [EXPO]}
+      - {name: Elmer's, stores: ["Elmer's"]}
+      - {name: Prismacolor, stores: [Prismacolor]}
+      - {name: X-Acto, stores: [X-Acto]}
+      - {name: DYMO, stores: [DYMO]}
+      - {name: Contigo, stores: [Contigo]}
+      - {name: Calphalon, stores: [Calphalon]}
+      - {name: Graco, stores: [Graco]}
+      - {name: Baby Jogger, stores: [Baby Jogger]}
+      # Jarden brands joined Newell when the Jarden acquisition closed
+      - {name: Coleman, stores: [Coleman], since: "2016-04-15"}
+      - {name: Yankee Candle, stores: [Yankee Candle], since: "2016-04-15"}
+      - {name: Oster, stores: [Oster], since: "2016-04-15"}
+      - {name: Mr. Coffee, stores: [Mr. Coffee], since: "2016-04-15"}
+      - {name: Sunbeam, stores: [Sunbeam, SUNBEAM], since: "2016-04-15"}
+      - {name: Crock-Pot, stores: [Crock-Pot], since: "2016-04-15"}
+      - {name: FoodSaver, stores: [FOODSAVER, FoodSaver], since: "2016-04-15"}
+
+  - company: Spectrum Brands Holdings, Inc.
+    ticker: SPB
+    cik: 109177
+    exchange: NYSE
+    filer_type: 10-K
+    fiscal_year_end: "0930"
+    calendar: month_end
+    fy_anchor: "09-30"
+    sector_etf: XLP
+    storefronts: []  # unverified: no Amazon access this run (outputs/limitations.md)
+    brands:
+      - name: Remington (personal care)
+        stores: [Remington, REMINGTON]
+        category_files: [Beauty_and_Personal_Care, Health_and_Household]
+        title_exclude: "\\bgun|rifle|shotgun|ammo|bore|choke|scope|chainsaw|knife|solar"
+      - {name: George Foreman, stores: [George Foreman]}
+      - {name: Russell Hobbs, stores: [Russell Hobbs]}
+      - {name: PowerXL, stores: [PowerXL], since: "2021-02-18"}
+      - name: BLACK+DECKER (licensed appliances)
+        stores: [BLACK+DECKER]
+        category_files: [Home_and_Kitchen, Appliances]
+        title_include: "toaster|oven|blender|mixer|coffee|kettle|\\biron\\b|food processor|chopper|slow cooker|rice cooker|griddle|grill|waffle|juicer|fryer|can opener|steamer|garment|\\bfan\\b|heater|purifier|humidifier|sandwich|egg cooker|spacemaker"
+        title_exclude: "vacuum|dustbuster|drill|batter(y|ies)|\\bsaw\\b|trimmer|blower|charger|lithium|\\d+v\\b|tool|sander|cordless|flashlight|work ?light|mop"
+        note: "BLACK+DECKER tools/floorcare are Stanley Black & Decker"
+      - {name: Tetra, stores: [Tetra]}
+      - {name: "Nature's Miracle", stores: ["Nature's Miracle"]}
+      - {name: FURminator, stores: [FURminator]}
+      - {name: Dingo, stores: [Dingo]}
+      - {name: Spectracide, stores: [Spectracide]}
+      - {name: Black Flag, stores: [Black Flag]}
+      - {name: Cutter, stores: [Cutter]}
+      - {name: Repel, stores: [Repel]}
+      - name: Hot Shot
+        stores: [HOT SHOT, Hot Shot]
+        title_include: "insect|bug|roach|\\bants?\\b|fogger|spider|flea|wasp|mosquito|\\bfly|flies|pest|strip|killer|bait"
+
+  - company: Sony Group Corporation
+    ticker: SONY
+    cik: 313838
+    exchange: NYSE
+    filer_type: 20-F
+    fiscal_year_end: "0331"
+    calendar: month_end
+    fy_anchor: "03-31"
+    sector_etf: XLY
+    storefronts: []  # unverified: no Amazon access this run (outputs/limitations.md)
+    brands:
+      - {name: Sony, stores: [Sony, SONY]}
+      - {name: PlayStation, stores: [PlayStation]}
+
+  - company: The Procter & Gamble Company
+    ticker: PG
+    cik: 80424
+    exchange: NYSE
+    filer_type: 10-K
+    fiscal_year_end: "0630"
+    calendar: month_end
+    fy_anchor: "06-30"
+    sector_etf: XLP
+    storefronts: []  # unverified: no Amazon access this run (outputs/limitations.md)
+    brands:
+      - {name: Tide, stores: [Tide]}
+      - {name: Gain, stores: [Gain]}
+      - {name: Downy, stores: [Downy]}
+      - {name: Dawn, stores: [Dawn]}
+      - {name: Cascade, stores: [Cascade]}
+      - {name: Febreze, stores: [Febreze]}
+      - {name: Mr. Clean, stores: [Mr. Clean]}
+      - {name: Swiffer, stores: [Swiffer]}
+      - {name: Bounty, stores: [Bounty]}
+      - {name: Charmin, stores: [Charmin]}
+      - {name: Puffs, stores: [Puffs]}
+      - {name: Pampers, stores: [Pampers]}
+      - {name: Luvs, stores: [Luvs]}
+      - {name: Oral-B, stores: [Oral-B]}
+      - {name: Crest, stores: [Crest]}
+      - {name: Gillette, stores: [Gillette, Gillette Venus]}
+      - name: Braun (shaving & grooming)
+        stores: [Braun]
+        title_include: "shaver|epilator|trimmer|razor|series ?\\d|silk|beard|clean ?(&|and) ?renew|cleaning (cartridge|solution|center|station)|ipl|hair remov|foil|cassette|multi ?groom|groom|cruzer|face ?spa|bodygroom"
+      - {name: Olay, stores: [Olay]}
+      - {name: Old Spice, stores: [Old Spice]}
+      - {name: Secret, stores: [Secret]}
+      - {name: Pantene, stores: [Pantene]}
+      - {name: Head & Shoulders, stores: [Head & Shoulders]}
+      - {name: Herbal Essences, stores: [Herbal Essences]}
+      - {name: Aussie, stores: [Aussie]}
+      - {name: Always, stores: [Always, Always Discreet]}
+      - {name: Tampax, stores: [Tampax]}
+      - {name: Align, stores: [Align]}
+      - {name: Metamucil, stores: [Metamucil]}
+      - {name: Pepto Bismol, stores: [Pepto Bismol]}
+      - {name: Native, stores: [Native], since: "2017-11-21"}
+      - name: Vicks (OTC)
+        stores: [Vicks]
+        title_exclude: "humidifier|vaporizer|thermometer|steam inhaler|vapo ?pads|scent pads|waterless|nebuli|\\bfilters?\\b|diffuser"
+
+  - company: Colgate-Palmolive Company
+    ticker: CL
+    cik: 21665
+    exchange: NYSE
+    filer_type: 10-K
+    fiscal_year_end: "1231"
+    calendar: month_end
+    fy_anchor: "12-31"
+    sector_etf: XLP
+    storefronts: []  # unverified: no Amazon access this run (outputs/limitations.md)
+    brands:
+      - {name: Colgate, stores: [Colgate, Colgate Palmolive]}
+      - {name: Palmolive, stores: [Palmolive]}
+      - {name: "Hill's", stores: ["Hill's Science Diet", "HILL'S", "HILL'S PRESCRIPTION DIET", "Hill's Ideal Balance"]}
+      - {name: "Tom's of Maine", stores: ["Tom's of Maine"]}
+      - {name: Softsoap, stores: [Softsoap]}
+      - {name: Irish Spring, stores: [Irish Spring]}
+      - {name: Speed Stick, stores: [Speed Stick, Lady Speed Stick]}
+      - {name: hello, stores: [hello], since: "2020-01-30"}
+
+  - company: Church & Dwight Co., Inc.
+    ticker: CHD
+    cik: 313927
+    exchange: NYSE
+    filer_type: 10-K
+    fiscal_year_end: "1231"
+    calendar: month_end
+    fy_anchor: "12-31"
+    sector_etf: XLP
+    storefronts: []  # unverified: no Amazon access this run (outputs/limitations.md)
+    brands:
+      - {name: Arm & Hammer, stores: [Arm & Hammer, ARM AND HAMMER]}
+      - {name: OxiClean, stores: [OxiClean]}
+      - {name: Kaboom, stores: [Kaboom]}
+      - {name: Trojan, stores: [TROJAN, Trojan]}
+      - {name: First Response, stores: [FIRST RESPONSE, First Response]}
+      - {name: Batiste, stores: [Batiste]}
+      - {name: Nair, stores: [Nair]}
+      - {name: Orajel, stores: [Orajel]}
+      - {name: Spinbrush, stores: [Spinbrush]}
+      - {name: Vitafusion, stores: [Vitafusion]}
+      - {name: Waterpik, stores: [Waterpik], since: "2017-08-07"}
+      - {name: Zicam, stores: [Zicam], since: "2020-12-23"}
+      - {name: TheraBreath, stores: [TheraBreath], since: "2021-12-27"}
+      - {name: Hero Mighty Patch, stores: [Mighty Patch, HERO COSMETICS], since: "2022-10-03"}
+
+  - company: The Clorox Company
+    ticker: CLX
+    cik: 21076
+    exchange: NYSE
+    filer_type: 10-K
+    fiscal_year_end: "0630"
+    calendar: month_end
+    fy_anchor: "06-30"
+    sector_etf: XLP
+    storefronts: []  # unverified: no Amazon access this run (outputs/limitations.md)
+    brands:
+      - {name: Clorox, stores: [Clorox, Clorox 2]}
+      - {name: Glad, stores: [GLAD, Glad]}
+      - {name: Brita, stores: [Brita]}
+      - {name: "Burt's Bees", stores: ["Burt's Bees"]}
+      - {name: Fresh Step, stores: [Fresh Step]}
+      - {name: Scoop Away, stores: [Scoop Away]}
+      - {name: Kingsford, stores: [Kingsford]}
+      - {name: Pine-Sol, stores: [Pine-Sol]}
+      - {name: Liquid-Plumr, stores: [Liquid-Plumr]}
+
+  - company: YETI Holdings, Inc.
+    ticker: YETI
+    cik: 1670592
+    exchange: NYSE
+    filer_type: 10-K
+    fiscal_year_end: "1230"
+    calendar: 52_53_week
+    fy_anchor: "12-31"
+    fy_weekday: SAT
+    sector_etf: XLY
+    storefronts: []  # unverified: no Amazon access this run (outputs/limitations.md)
+    brands:
+      - {name: YETI, stores: [YETI]}

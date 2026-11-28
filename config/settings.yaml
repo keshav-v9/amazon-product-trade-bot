@@ -1,0 +1,65 @@
+# Research settings. Values marked [PREREG] are frozen by PREREGISTRATION.md (tag prereg-v1);
+# changing them after that tag requires a dated amendment and makes dependent results exploratory.
+
+signal:
+  theta: 0.25                 # [PREREG] negative swing: delta <= -theta
+  min_n: 30                   # [PREREG] min product reviews in quarter t and each of the 4 prior quarters
+  baseline_quarters: 4        # [PREREG] baseline = equal-weighted mean of prior 4 quarterly means
+  warmup_quarters: 4          # [PREREG] per-company warm-up quarters in the primary window
+  eval_quarters: 8            # [PREREG] held-out evaluation quarters in the primary window
+  company_aggregation: pooled # [PREREG] pooled = all sampled product reviews equal; robustness: family_equal
+
+sampling:
+  per_company_quarter: 200    # [PREREG] max reviews LLM-scored per company-fiscal-quarter (simple random sample)
+  seed: 20261127              # [PREREG]
+  max_body_chars: 2000        # review text is truncated to this many chars before scoring
+
+windows:
+  secondary_start: "2017-01-01"   # [PREREG] secondary window: eligible quarters ending >= this date
+  coverage_rule: >-
+    [PREREG] Dataset cutoff = last calendar month whose basket-wide review count is >= 50% of the
+    median monthly count over the preceding 24 months. Only fiscal quarters ending on or before the
+    cutoff are "complete".
+  coverage_threshold: 0.5
+  coverage_lookback_months: 24
+
+families:
+  coverage_target: 0.80       # select families until >= 80% of company rating volume...
+  max_per_company: 50         # ...or this cap, whichever comes first
+
+scoring:
+  scorer: claude_code         # claude_code | claude_api | jev  (chosen on gold-set metrics only)
+  bulk_model: claude-haiku-5-5
+  gold_model: claude-opus-5-5
+  candidate_models: [claude-haiku-5-5, claude-sonnet-5-5]
+  batch_size: 20              # reviews per CLI call
+  parallel_calls: 6
+  max_retries: 3
+  prompt_file: prompts/tone_v1.md
+  gold_size: 200              # 40 per star rating
+  gold_spotcheck: 50
+  retest_size: 100            # re-score this many gold reviews to measure test-retest reliability
+
+budget:
+  per_run_usd: 5.0            # paid runs (Apify / API) stop above this without approval
+  total_usd: 25.0
+  # Claude Code CLI runs bill the user's subscription; we still log the CLI's list-price
+  # equivalent (total_cost_usd) per call for transparency, but it does not count against these.
+
+sec:
+  max_requests_per_second: 8  # SEC fair-access limit is 10/s
+  revenue_concepts:
+    - RevenueFromContractWithCustomerExcludingAssessedTax
+    - Revenues
+    - SalesRevenueNet
+    - RevenueFromContractWithCustomerIncludingAssessedTax
+
+prices:
+  market: SPY
+  beta_window: 250
+  beta_min_days: 120
+
+evaluation:
+  permutations: 10000
+  bootstrap_reps: 9999
+  random_seed: 7
