@@ -234,16 +234,18 @@ def build_evaluation(
                 row.update(car_m1_p1=np.nan, drift=np.nan, beta=np.nan, day0=pd.NaT)
             rows.append(row)
     ev = pd.DataFrame(rows)
+    known = ev["outcome_a_decel"].notna()
+    dec = ev["outcome_a_decel"].where(known, False).astype(bool)
     ev["status"] = np.select(
         [
             ev["provisional"],
             ~ev["eligible"],
             ev["excluded_reason"] != "",
             ev["outcome_a_decel"].isna(),
-            ev["negative_swing"] & (ev["outcome_a_decel"] == True),  # noqa: E712
-            ev["negative_swing"] & (ev["outcome_a_decel"] == False),  # noqa: E712
-            ~ev["negative_swing"] & (ev["outcome_a_decel"] == True),
-        ],  # noqa: E712
+            ev["negative_swing"] & dec,
+            ev["negative_swing"] & ~dec,
+            ~ev["negative_swing"] & dec,
+        ],
         [
             "provisional",
             "insufficient_data",

@@ -33,7 +33,7 @@ scoring:
   gold_model: claude-opus-5-5
   candidate_models: [claude-haiku-5-5, claude-sonnet-5-5]
   batch_size: 20              # reviews per CLI call
-  parallel_calls: 6
+  parallel_calls: 8
   max_retries: 3
   prompt_file: prompts/tone_v1.md
   gold_size: 200              # 40 per star rating
