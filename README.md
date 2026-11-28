@@ -11,10 +11,14 @@ review text with an LLM using a versioned rubric, and builds a quarterly "negati
 signal aligned to each company's own fiscal calendar. That signal is then tested against SEC-reported
 revenue and market-adjusted returns.
 
-> **Status:** work in progress. Product discovery and review collection are built and have run on
-> the full basket. Scoring, aggregation and SEC access are implemented as library modules. The
-> command-line interface, pre-registration document and evaluation step come next (see
-> [Roadmap](#roadmap)).
+> **Status:** the review side is complete and frozen. That covers discovery (90k listings),
+> 7.2M basket reviews, a validated scorer (QWK 0.957 against gold labels), 74,640 scored reviews,
+> and quarterly signals. The pre-registration is tagged `prereg-v1`. The outcome side (SEC revenue,
+> earnings dates, prices) and the evaluation are built and tested offline. They run once
+> `SEC_USER_AGENT` is set, and until then the verdict is **pending**. See
+> [outputs/REPORT.md](outputs/REPORT.md) and [outputs/limitations.md](outputs/limitations.md).
+>
+> _Research only — not investment advice._
 
 ---
 
@@ -200,14 +204,30 @@ MCAULEY_CATS="Baby_Products Video_Games" \
 
 Downloads write to `*.part` and are renamed only when complete, so re-running resumes safely.
 
-### Run the pipeline steps
-
-The `rt` CLI is not built yet. For now, call the pipeline steps directly:
+### Run the pipeline
 
 ```bash
-python -c "from reviewtone.pipeline import step_products; step_products()"
-python -c "from reviewtone.pipeline import step_collect_mcauley; step_collect_mcauley()"
+rt products          # Phase 2: listings -> data/processed/products.csv, outputs/catalog_gaps.md
+rt collect           # Phase 3: stream-filter 38 GB of reviews (~3 min)
+rt sample            # fiscal quarters, coverage cutoff, pre-registered 200/quarter sample
+rt validate          # Phase 4: gold set, candidate scorers, bulk-scorer choice
+rt score --limit 40  # dry run first, then `rt score` (cached; reruns never pay twice)
+rt aggregate         # Phase 5: quarterly_tone.csv
+rt universe-verify   # Phase 1 check against SEC filings (needs SEC_USER_AGENT)
+rt outcomes          # Phase 6: refuses to run unless prereg-v1 is tagged and unchanged
+rt evaluate          # Phase 7: evaluation.csv, misses.csv, backtest_summary.md
+rt dashboard && rt report
 ```
+
+`make pilot` runs the Logitech pilot, `make all` runs every phase, and `make weekly` runs the
+append-only weekly update. A local cron example:
+
+```cron
+17 6 * * 1  cd ~/amazon-product-trade-bot && .venv/bin/python scripts/weekly_update.py >> runs/cron.log 2>&1
+```
+
+The GitHub Actions workflow `.github/workflows/weekly.yml` does the same with repo secrets. It
+commits only aggregate outputs, never review text.
 
 ### Tests and lint
 
@@ -276,11 +296,14 @@ data/              raw + processed data — gitignored, never committed
 - [x] Versioned rubric and Claude Code CLI scorer
 - [x] Quarterly aggregation, baseline, delta and eligibility
 - [x] Rate-limited, cached SEC client with a pre-registration gate
-- [ ] `rt` CLI (`rt universe verify`, `rt products`, `rt collect`, `rt score`, …)
-- [ ] `PREREGISTRATION.md` and the `prereg-v1` tag
-- [ ] Gold set, scorer selection, test-retest reliability
-- [ ] Evaluation: revenue surprise and abnormal returns, permutation tests, bootstrap CIs
-- [ ] Results report and charts
+- [x] `rt` CLI, Makefile, weekly update and GitHub Actions workflow
+- [x] `PREREGISTRATION.md` and the `prereg-v1` tag (before any outcome data)
+- [x] Gold set, scorer selection, test-retest reliability ([scorer_validation.md](outputs/scorer_validation.md))
+- [x] Bulk scoring of 74,640 sampled reviews, plus quarterly signals for all 12 companies
+- [x] Evaluation code: 2×2/Fisher, Wilson, Spearman, FE OLS with wild-cluster bootstrap, permutation, placebo
+- [x] Charts, offline dashboard ([outputs/dashboard.html](outputs/dashboard.html)), report generator
+- [ ] Run outcomes and evaluation: needs `SEC_USER_AGENT` (owner-supplied contact)
+- [ ] Live data: needs `APIFY_TOKEN` and a chosen, tested actor
 
 ---
 
