@@ -41,7 +41,10 @@ def require_prereg(root: Path = ROOT) -> None:
     try:
         tagged = subprocess.run(
             ["git", "show", f"{PREREG_TAG}:PREREGISTRATION.md"],
-            cwd=root, capture_output=True, text=True, check=True,
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=True,
         ).stdout
     except subprocess.CalledProcessError as e:
         raise PreregistrationError(
@@ -86,7 +89,10 @@ class SecClient:
     def client(self) -> httpx.Client:
         if self._client is None:
             self._client = httpx.Client(
-                headers={"User-Agent": self._ua or sec_user_agent(), "Accept-Encoding": "gzip, deflate"},
+                headers={
+                    "User-Agent": self._ua or sec_user_agent(),
+                    "Accept-Encoding": "gzip, deflate",
+                },
                 timeout=60.0,
                 follow_redirects=True,
             )
@@ -127,8 +133,15 @@ class SecClient:
         out = self.raw_root / date.today().isoformat() / self._cache_name(url)
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_bytes(body)
-        self.log.append({"url": url, "path": str(out.relative_to(PATHS.root)) if out.is_relative_to(PATHS.root) else str(out),
-                         "retrieved_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+        self.log.append(
+            {
+                "url": url,
+                "path": str(out.relative_to(PATHS.root))
+                if out.is_relative_to(PATHS.root)
+                else str(out),
+                "retrieved_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            }
+        )
         return body
 
     def get_json(self, url: str, refresh: bool = False) -> Any:
@@ -169,4 +182,172 @@ def filings_frame(sub: dict[str, Any]):
     for c in ("filingDate", "reportDate", "acceptanceDateTime"):
         if c in df:
             df[c] = pd.to_datetime(df[c], errors="coerce")
+    return df
+
+
+# ------------------------------------------------------------------------------ revenue
+REVENUE_COLUMNS = [
+    "company",
+    "ticker",
+    "cik",
+    "fiscal_year",
+    "fiscal_quarter",
+    "period_start",
+    "period_end",
+    "revenue_usd",
+    "currency",
+    "concept",
+    "form",
+    "accession",
+    "filed_date",
+    "derived",
+    "yoy_growth",
+    "source_url",
+]
+
+
+def _facts_for(facts: dict, concept: str) -> list[dict]:
+    for taxonomy in ("us-gaap", "ifrs-full"):
+        node = facts.get("facts", {}).get(taxonomy, {}).get(concept)
+        if node:
+            for unit, rows in node.get("units", {}).items():
+                if unit in ("USD", "JPY", "EUR", "CHF"):
+                    return [dict(r, unit=unit, taxonomy=taxonomy) for r in rows]
+    return []
+
+
+def quarterly_revenue(
+    facts: dict,
+    calendar,
+    ticker: str,
+    company: str,
+    cik: int,
+    concepts: list[str] | None = None,
+    tolerance_days: int = 7,
+) -> tuple:
+    """Point-in-time quarterly revenue from XBRL company facts.
+
+    * Q1-Q3: 3-month duration facts (80-100 days) whose end date is within `tolerance_days` of a
+      fiscal quarter end; the first-filed value is kept (what the market knew first).
+    * Q4: the annual (350-380 day) fact minus Q1+Q2+Q3 of the same fiscal year, `derived=True`,
+      dated by the annual filing.
+    * Concepts are tried in priority order per quarter; the one used is recorded.
+    Returns (revenue DataFrame, restatements DataFrame).
+    """
+    import pandas as pd
+
+    concepts = concepts or settings()["sec"]["revenue_concepts"] + ["Revenue"]
+    quarters = calendar.quarters
+    ends = {q.period_end: q for q in quarters}
+
+    def match(end):
+        for d in range(tolerance_days + 1):
+            for sign in (1, -1):
+                q = ends.get(end + pd.Timedelta(days=sign * d).to_pytimedelta())
+                if q:
+                    return q
+        return None
+
+    q_rows, a_rows, restated = {}, {}, []
+    for concept in concepts:
+        for r in _facts_for(facts, concept):
+            if "start" not in r:
+                continue
+            start, end = date.fromisoformat(r["start"]), date.fromisoformat(r["end"])
+            days = (end - start).days
+            q = match(end)
+            if q is None:
+                continue
+            rec = {
+                "val": float(r["val"]),
+                "filed": date.fromisoformat(r["filed"]),
+                "form": r.get("form"),
+                "accn": r.get("accn"),
+                "concept": concept,
+                "unit": r["unit"],
+            }
+            target = (
+                q_rows
+                if 80 <= days <= 100
+                else a_rows
+                if 350 <= days <= 380 and q.fiscal_quarter == 4
+                else None
+            )
+            if target is None:
+                continue
+            key = q.key
+            cur = target.get(key)
+            if cur is None:
+                target[key] = rec
+            elif cur["concept"] == concept:
+                if rec["filed"] < cur["filed"]:
+                    target[key] = rec
+                if abs(rec["val"] - cur["val"]) > 0.5 and rec["accn"] != cur["accn"]:
+                    restated.append(
+                        {
+                            "ticker": ticker,
+                            "quarter_key": key,
+                            "concept": concept,
+                            "first_value": min(rec, cur, key=lambda x: x["filed"])["val"],
+                            "later_value": max(rec, cur, key=lambda x: x["filed"])["val"],
+                            "later_filed": max(rec["filed"], cur["filed"]),
+                            "accession": rec["accn"],
+                        }
+                    )
+            # a lower-priority concept never overrides a higher-priority one
+
+    by_key = {q.key: q for q in quarters}
+    rows = []
+    for key, rec in q_rows.items():
+        q = by_key[key]
+        if q.fiscal_quarter == 4:
+            continue
+        rows.append(_rev_row(company, ticker, cik, q, rec, derived=False))
+    for key, ann in a_rows.items():
+        q = by_key[key]
+        parts = [q_rows.get(f"{q.fiscal_year}Q{i}") for i in (1, 2, 3)]
+        if any(p is None for p in parts):
+            continue
+        rec = dict(
+            ann,
+            val=ann["val"] - sum(p["val"] for p in parts),
+            filed=max([ann["filed"], *[p["filed"] for p in parts]]),
+        )
+        rows.append(_rev_row(company, ticker, cik, q, rec, derived=True))
+    df = pd.DataFrame(rows, columns=[c for c in REVENUE_COLUMNS if c != "yoy_growth"] + ["q_index"])
+    df = add_yoy(df)
+    return df[REVENUE_COLUMNS + ["q_index"]], pd.DataFrame(restated)
+
+
+def _rev_row(company, ticker, cik, q, rec, derived):
+    return {
+        "company": company,
+        "ticker": ticker,
+        "cik": cik,
+        "fiscal_year": q.fiscal_year,
+        "fiscal_quarter": q.fiscal_quarter,
+        "period_start": q.period_start,
+        "period_end": q.period_end,
+        "revenue_usd": rec["val"],
+        "currency": rec["unit"],
+        "concept": rec["concept"],
+        "form": rec["form"],
+        "accession": rec["accn"],
+        "filed_date": rec["filed"],
+        "derived": derived,
+        "source_url": FACTS_URL.format(cik=cik),
+        "q_index": q.fiscal_year * 4 + q.fiscal_quarter - 1,
+    }
+
+
+def add_yoy(df):
+    """yoy_growth_t = revenue_t / revenue_{t-4} − 1 (same fiscal quarter, prior year)."""
+    df = df.sort_values(["ticker", "q_index"]).copy()
+    look = {
+        (t, i): v for t, i, v in zip(df["ticker"], df["q_index"], df["revenue_usd"], strict=True)
+    }
+    df["yoy_growth"] = [
+        (v / look[(t, i - 4)] - 1) if (t, i - 4) in look and look[(t, i - 4)] else float("nan")
+        for t, i, v in zip(df["ticker"], df["q_index"], df["revenue_usd"], strict=True)
+    ]
     return df

@@ -88,11 +88,17 @@ class ScoreStore:
     def load(self) -> pd.DataFrame:
         if not self.path.exists():
             return pd.DataFrame(columns=SCORE_COLUMNS)
-        return pd.read_csv(self.path, dtype={"review_id": str, "tags": str, "seller_only_reason": str})
+        return pd.read_csv(
+            self.path, dtype={"review_id": str, "tags": str, "seller_only_reason": str}
+        )
 
     def done_ids(self, scorer: str, model_version: str, prompt_sha: str) -> set[str]:
         df = self.load()
-        m = (df["scorer"] == scorer) & (df["model_version"] == model_version) & (df["prompt_sha256"] == prompt_sha)
+        m = (
+            (df["scorer"] == scorer)
+            & (df["model_version"] == model_version)
+            & (df["prompt_sha256"] == prompt_sha)
+        )
         return set(df.loc[m, "review_id"].astype(str))
 
     def missing(self, scorer: Scorer, ids: Iterable[str]) -> list[str]:
@@ -131,7 +137,9 @@ class ScoreStore:
                 w.writerows(rows)
 
 
-def get_scorer(name: str | None = None, model: str | None = None, prompt: Prompt | None = None) -> Scorer:
+def get_scorer(
+    name: str | None = None, model: str | None = None, prompt: Prompt | None = None
+) -> Scorer:
     s = settings()["scoring"]
     name = name or s["scorer"]
     model = model or s["bulk_model"]

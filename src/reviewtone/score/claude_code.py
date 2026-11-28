@@ -40,7 +40,11 @@ class ScorerError(RuntimeError):
 
 
 def claude_bin() -> str:
-    for cand in (os.environ.get("CLAUDE_BIN"), shutil.which("claude"), str(Path.home() / ".local/bin/claude")):
+    for cand in (
+        os.environ.get("CLAUDE_BIN"),
+        shutil.which("claude"),
+        str(Path.home() / ".local/bin/claude"),
+    ):
         if cand and Path(cand).exists():
             return cand
     raise ScorerError("Claude Code CLI not found; set CLAUDE_BIN")
@@ -57,7 +61,9 @@ class ClaudeCodeScorer(Scorer):
 
     @cached_property
     def cli_version(self) -> str:
-        out = subprocess.run([claude_bin(), "--version"], capture_output=True, text=True, check=True)
+        out = subprocess.run(
+            [claude_bin(), "--version"], capture_output=True, text=True, check=True
+        )
         return out.stdout.strip().split()[0]
 
     @property
@@ -67,21 +73,34 @@ class ClaudeCodeScorer(Scorer):
 
     def _run(self, user_msg: str) -> dict:
         cmd = [
-            claude_bin(), "-p",
-            "--model", self.model,
-            "--system-prompt", self.prompt.text + INSTRUCTIONS,
-            "--tools", "",
-            "--setting-sources", "",
+            claude_bin(),
+            "-p",
+            "--model",
+            self.model,
+            "--system-prompt",
+            self.prompt.text + INSTRUCTIONS,
+            "--tools",
+            "",
+            "--setting-sources",
+            "",
             "--no-session-persistence",
-            "--output-format", "json",
-            "--json-schema", json.dumps(tone_batch_json_schema()),
+            "--output-format",
+            "json",
+            "--json-schema",
+            json.dumps(tone_batch_json_schema()),
         ]
         proc = subprocess.run(
-            cmd, input=user_msg, capture_output=True, text=True, cwd=self._workdir,
+            cmd,
+            input=user_msg,
+            capture_output=True,
+            text=True,
+            cwd=self._workdir,
             timeout=self.timeout_s,
         )
         if proc.returncode != 0:
-            raise ScorerError(f"claude exited {proc.returncode}: {proc.stderr[-500:] or proc.stdout[-500:]}")
+            raise ScorerError(
+                f"claude exited {proc.returncode}: {proc.stderr[-500:] or proc.stdout[-500:]}"
+            )
         try:
             out = json.loads(proc.stdout)
         except json.JSONDecodeError as e:
@@ -101,7 +120,9 @@ class ClaudeCodeScorer(Scorer):
         want = [r.id for r in reviews]
         got = [r.id for r in batch.results]
         if sorted(got) != sorted(want):
-            raise ScorerError(f"id mismatch: missing={set(want) - set(got)} extra={set(got) - set(want)}")
+            raise ScorerError(
+                f"id mismatch: missing={set(want) - set(got)} extra={set(got) - set(want)}"
+            )
         usage = out.get("modelUsage") or {}
         served = max(usage, key=lambda k: usage[k].get("outputTokens", 0)) if usage else self.model
         if served != self.model:

@@ -19,7 +19,11 @@ from reviewtone.schemas import ToneBatch, tone_batch_json_schema
 from reviewtone.score.base import Prompt, ReviewInput, ScoredBatch, Scorer
 
 # USD per million tokens (batch API = 50% of list). Used only for the pre-run cost estimate.
-PRICES = {"claude-haiku-5-5": (0.5, 2.5), "claude-sonnet-5-5": (1.5, 7.5), "claude-opus-5-5": (2.5, 12.5)}
+PRICES = {
+    "claude-haiku-5-5": (0.5, 2.5),
+    "claude-sonnet-5-5": (1.5, 7.5),
+    "claude-opus-5-5": (2.5, 12.5),
+}
 
 
 class ClaudeApiScorer(Scorer):
@@ -47,10 +51,20 @@ class ClaudeApiScorer(Scorer):
                 "max_tokens": 4096,
                 "temperature": 0,
                 "system": self.prompt.text,
-                "tools": [{"name": "submit_scores", "description": "Submit tone scores",
-                           "input_schema": tone_batch_json_schema()}],
+                "tools": [
+                    {
+                        "name": "submit_scores",
+                        "description": "Submit tone scores",
+                        "input_schema": tone_batch_json_schema(),
+                    }
+                ],
                 "tool_choice": {"type": "tool", "name": "submit_scores"},
-                "messages": [{"role": "user", "content": "Reviews:\n" + json.dumps(payload, ensure_ascii=False)}],
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": "Reviews:\n" + json.dumps(payload, ensure_ascii=False),
+                    }
+                ],
             },
         }
 

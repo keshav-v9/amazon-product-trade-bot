@@ -80,8 +80,16 @@ class TestYeti52_53:
 
     def test_matches_filing_dates(self):
         # period-of-report dates from YETI 10-Q/10-K filings
-        filings = [date(2022, 4, 2), date(2022, 7, 2), date(2022, 10, 1), date(2022, 12, 31),
-                   date(2023, 4, 1), date(2023, 7, 1), date(2023, 9, 30), date(2023, 12, 30)]
+        filings = [
+            date(2022, 4, 2),
+            date(2022, 7, 2),
+            date(2022, 10, 1),
+            date(2022, 12, 31),
+            date(2023, 4, 1),
+            date(2023, 7, 1),
+            date(2023, 9, 30),
+            date(2023, 12, 30),
+        ]
         assert verify_against_filings(self.c.quarters, filings) == []
 
     def test_verify_flags_mismatch(self):
@@ -91,7 +99,10 @@ class TestYeti52_53:
 def test_calendar_is_contiguous():
     for kind, anchor in [("month_end", "03-31"), ("month_end", "02-28"), ("52_53_week", "12-31")]:
         qs = cal(kind, anchor).quarters
-        assert all(b.period_start.toordinal() == a.period_end.toordinal() + 1 for a, b in zip(qs, qs[1:], strict=False))
+        assert all(
+            b.period_start.toordinal() == a.period_end.toordinal() + 1
+            for a, b in zip(qs, qs[1:], strict=False)
+        )
 
 
 def test_weekday_closest_and_labels():

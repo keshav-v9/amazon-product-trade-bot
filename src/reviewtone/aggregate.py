@@ -30,22 +30,43 @@ EPS = 1e-9
 MEASURES = ("llm", "stars", "vader")
 
 
-def assign_quarters(df: pd.DataFrame, calendars: dict[str, FiscalCalendar], date_col: str = "review_date") -> pd.DataFrame:
-    """Add fiscal_year, fiscal_quarter, quarter_key, quarter_label, period_start, period_end, q_index."""
+def assign_quarters(
+    df: pd.DataFrame, calendars: dict[str, FiscalCalendar], date_col: str = "review_date"
+) -> pd.DataFrame:
+    """Add fiscal_year, fiscal_quarter, quarter_key, quarter_label, period_start, period_end, q_index
+    (vectorised: one searchsorted over quarter ends per company)."""
     out = df.copy()
-    cols = {k: [] for k in ("fiscal_year", "fiscal_quarter", "quarter_key", "quarter_label", "period_start", "period_end", "q_index")}
-    for t, d in zip(out["ticker"], pd.to_datetime(out[date_col]).dt.date, strict=True):
-        cal = calendars[t]
-        q = cal.quarter_of(d)
-        cols["fiscal_year"].append(q.fiscal_year)
-        cols["fiscal_quarter"].append(q.fiscal_quarter)
-        cols["quarter_key"].append(q.key)
-        cols["quarter_label"].append(q.label)
-        cols["period_start"].append(q.period_start)
-        cols["period_end"].append(q.period_end)
-        cols["q_index"].append(q.fiscal_year * 4 + q.fiscal_quarter - 1)
-    for k, v in cols.items():
-        out[k] = v
+    dates = pd.to_datetime(out[date_col]).to_numpy(dtype="datetime64[D]")
+    pos = np.full(len(out), -1)
+    tick = out["ticker"].to_numpy()
+    tables = {}
+    for t in pd.unique(tick):
+        qs = calendars[t].quarters
+        ends = np.array([q.period_end for q in qs], dtype="datetime64[D]")
+        m = tick == t
+        i = np.searchsorted(ends, dates[m], side="left")
+        if (i >= len(qs)).any() or (dates[m] < np.datetime64(qs[0].period_start)).any():
+            raise ValueError(f"{t}: review dates outside the fiscal calendar")
+        pos[m] = i
+        tables[t] = qs
+    fy = np.empty(len(out), dtype=int)
+    fq = np.empty(len(out), dtype=int)
+    ps = np.empty(len(out), dtype=object)
+    pe = np.empty(len(out), dtype=object)
+    for t, qs in tables.items():
+        m = tick == t
+        idx = pos[m]
+        fy[m] = np.array([q.fiscal_year for q in qs])[idx]
+        fq[m] = np.array([q.fiscal_quarter for q in qs])[idx]
+        ps[m] = np.array([q.period_start for q in qs], dtype=object)[idx]
+        pe[m] = np.array([q.period_end for q in qs], dtype=object)[idx]
+    out["fiscal_year"] = fy
+    out["fiscal_quarter"] = fq
+    out["quarter_key"] = [f"{y}Q{q}" for y, q in zip(fy, fq, strict=True)]
+    out["quarter_label"] = [f"FY{y % 100:02d} Q{q}" for y, q in zip(fy, fq, strict=True)]
+    out["period_start"] = ps
+    out["period_end"] = pe
+    out["q_index"] = fy * 4 + fq - 1
     return out
 
 
@@ -67,12 +88,23 @@ def _stats(g: pd.DataFrame, tone_col: str) -> pd.Series:
     if "tags" in g:
         tag_lists = prod["tags"].fillna("").astype(str).str.split(";")
         for tag in TAGS:
-            row[f"share_{tag}"] = tag_lists.apply(lambda ts, tag=tag: tag in ts).mean() if n else np.nan
+            row[f"share_{tag}"] = (
+                tag_lists.apply(lambda ts, tag=tag: tag in ts).mean() if n else np.nan
+            )
     return pd.Series(row)
 
 
 def quarterly_stats(df: pd.DataFrame, entity_cols: list[str], tone_col: str) -> pd.DataFrame:
-    keys = [*entity_cols, "fiscal_year", "fiscal_quarter", "quarter_key", "quarter_label", "period_start", "period_end", "q_index"]
+    keys = [
+        *entity_cols,
+        "fiscal_year",
+        "fiscal_quarter",
+        "quarter_key",
+        "quarter_label",
+        "period_start",
+        "period_end",
+        "q_index",
+    ]
     rows = []
     for k, g in df.groupby(keys, sort=True, dropna=False):
         s = _stats(g, tone_col)
@@ -80,9 +112,17 @@ def quarterly_stats(df: pd.DataFrame, entity_cols: list[str], tone_col: str) -> 
     return pd.DataFrame(rows)
 
 
-def add_baseline(q: pd.DataFrame, entity_cols: list[str], min_n: int | None = None, theta: float | None = None,
-                 k: int | None = None, cutoff: date | None = None, mean_col: str = "mean_tone",
-                 n_col: str = "n_product_reviews", prefix: str = "") -> pd.DataFrame:
+def add_baseline(
+    q: pd.DataFrame,
+    entity_cols: list[str],
+    min_n: int | None = None,
+    theta: float | None = None,
+    k: int | None = None,
+    cutoff: date | None = None,
+    mean_col: str = "mean_tone",
+    n_col: str = "n_product_reviews",
+    prefix: str = "",
+) -> pd.DataFrame:
     """Baseline from the k calendar-adjacent prior quarters, delta, eligibility and status."""
     sig = settings()["signal"]
     min_n = sig["min_n"] if min_n is None else min_n
@@ -107,7 +147,11 @@ def add_baseline(q: pd.DataFrame, entity_cols: list[str], min_n: int | None = No
                 base_w.append(float((means * ns).sum() / ns.sum()))
             if n_t < min_n:
                 reasons.append(f"n_t={int(n_t)}<{min_n}")
-            thin = [f"t-{j}:n={int(p[1])}" for j, p in enumerate(prior, 1) if p is not None and p[1] < min_n]
+            thin = [
+                f"t-{j}:n={int(p[1])}"
+                for j, p in enumerate(prior, 1)
+                if p is not None and p[1] < min_n
+            ]
             if thin:
                 reasons.append("prior quarters below min_n (" + ", ".join(thin) + ")")
             sparse.append("; ".join(reasons))
@@ -125,7 +169,9 @@ def add_baseline(q: pd.DataFrame, entity_cols: list[str], min_n: int | None = No
         prov = (pd.to_datetime(q["period_end"]).dt.date > cutoff).to_numpy()
     q[f"{prefix}provisional"] = prov
     q.loc[prov, f"{prefix}eligible"] = False
-    q.loc[prov, sr] = ["; ".join(filter(None, [r, "provisional: quarter not complete"])) for r in q.loc[prov, sr]]
+    q.loc[prov, sr] = [
+        "; ".join(filter(None, [r, "provisional: quarter not complete"])) for r in q.loc[prov, sr]
+    ]
     q[f"{prefix}negative_swing"] = q[f"{prefix}delta"] <= -theta + EPS
     q[f"{prefix}signal_status"] = np.select(
         [q[f"{prefix}provisional"], ~q[f"{prefix}eligible"], q[f"{prefix}negative_swing"]],
@@ -137,28 +183,54 @@ def add_baseline(q: pd.DataFrame, entity_cols: list[str], min_n: int | None = No
 
 def family_equal_company(family_q: pd.DataFrame) -> pd.DataFrame:
     """Robustness: company tone = equal-weighted mean across product families with reviews."""
-    keys = ["ticker", "fiscal_year", "fiscal_quarter", "quarter_key", "quarter_label", "period_start", "period_end", "q_index"]
+    keys = [
+        "ticker",
+        "fiscal_year",
+        "fiscal_quarter",
+        "quarter_key",
+        "quarter_label",
+        "period_start",
+        "period_end",
+        "q_index",
+    ]
     g = family_q.dropna(subset=["mean_tone"]).groupby(keys, as_index=False)
     return g.agg(mean_tone_family_eq=("mean_tone", "mean"), n_families=("mean_tone", "size"))
 
 
-def aggregate_all(scored: pd.DataFrame, cutoff: date | None, population: pd.DataFrame | None = None,
-                  measures: Iterable[str] = MEASURES) -> pd.DataFrame:
+def aggregate_all(
+    scored: pd.DataFrame,
+    cutoff: date | None,
+    population: pd.DataFrame | None = None,
+    measures: Iterable[str] = MEASURES,
+) -> pd.DataFrame:
     """quarterly_tone.csv: one row per (measure, level, entity, quarter)."""
     out = []
     for m in measures:
         col = f"tone_{m}"
         if col not in scored:
             continue
-        for level, ents in (("company", ["ticker"]), ("product_family", ["ticker", "product_family"]),
-                            ("parent_asin", ["ticker", "parent_asin"])):
+        for level, ents in (
+            ("company", ["ticker"]),
+            ("product_family", ["ticker", "product_family"]),
+            ("parent_asin", ["ticker", "parent_asin"]),
+        ):
             q = quarterly_stats(scored, ents, col)
             q = add_baseline(q, ents, cutoff=cutoff)
             if level == "company":
                 fam = quarterly_stats(scored, ["ticker", "product_family"], col)
                 fe = family_equal_company(fam)
-                q = q.merge(fe, on=[c for c in fe.columns if c in q.columns and c not in ("mean_tone_family_eq", "n_families")], how="left")
-                q = add_baseline(q, ents, cutoff=cutoff, mean_col="mean_tone_family_eq", prefix="fe_")
+                q = q.merge(
+                    fe,
+                    on=[
+                        c
+                        for c in fe.columns
+                        if c in q.columns and c not in ("mean_tone_family_eq", "n_families")
+                    ],
+                    how="left",
+                )
+                q = add_baseline(
+                    q, ents, cutoff=cutoff, mean_col="mean_tone_family_eq", prefix="fe_"
+                )
                 if population is not None:
                     q = q.merge(population, on=["ticker", "quarter_key"], how="left")
             q["entity"] = q[ents[-1]]
@@ -166,6 +238,16 @@ def aggregate_all(scored: pd.DataFrame, cutoff: date | None, population: pd.Data
             q.insert(0, "measure", m)
             out.append(q)
     res = pd.concat(out, ignore_index=True)
-    lead = ["measure", "level", "ticker", "entity", "quarter_key", "quarter_label", "fiscal_year", "fiscal_quarter",
-            "period_start", "period_end"]
+    lead = [
+        "measure",
+        "level",
+        "ticker",
+        "entity",
+        "quarter_key",
+        "quarter_label",
+        "fiscal_year",
+        "fiscal_quarter",
+        "period_start",
+        "period_end",
+    ]
     return res[lead + [c for c in res.columns if c not in lead]]

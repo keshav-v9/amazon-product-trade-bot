@@ -52,35 +52,41 @@ def extract_dir() -> Path:
 def extract_category(path: Path, parent_asins: pd.Series, force: bool = False) -> Path:
     """Stream-filter one category file to the selected parent ASINs. Cached by asin-set hash.
 
-    `gzip -dc | grep -F` (Aho-Corasick over the fixed `"parent_asin": "<ASIN>"` strings) streams the
-    file at hundreds of MB/s without ever holding it in memory; only matching lines reach Python,
-    where they are parsed and re-checked exactly (grep is a prefilter, not the filter of record).
-    DuckDB's JSON reader was ~100x slower on these files (DECISIONS.md D-014).
+    The file is streamed through `gzip -dc`; each line's parent_asin is located with a byte search
+    and checked against a set, so the file is never held in memory and only matching lines are
+    JSON-parsed. DuckDB's JSON reader (~20 h projected) and BSD `grep -F` with 90k patterns were
+    both far slower on these files (DECISIONS.md D-014).
     """
     asins = sorted(set(parent_asins.dropna().astype(str)))
     tag = hashlib.sha256("\n".join(asins).encode()).hexdigest()[:10]
     out = extract_dir() / f"{path.name.removesuffix('.jsonl.gz')}__{tag}.parquet"
     if out.exists() and not force:
         return out
-    pat = extract_dir() / f"patterns__{tag}.txt"
-    if not pat.exists():
-        pat.write_text("".join(f'"parent_asin": "{a}"\n' for a in asins))
-    tmp_jsonl = out.with_suffix(".jsonl.tmp")
-    cmd = f"gzip -dc '{path}' | LC_ALL=C grep -F -f '{pat}' > '{tmp_jsonl}' || [ $? -eq 1 ]"
-    subprocess.run(["bash", "-o", "pipefail", "-c", cmd], check=True)
-    keep = set(asins)
+    keep = {a.encode() for a in asins}
+    key = b'"parent_asin": "'
     rows = []
-    with open(tmp_jsonl) as f:
-        for line in f:
-            r = json.loads(line)
-            if r.get("parent_asin") in keep:
+    # `gzip -dc` decompresses in a separate process; Python only does a byte search per line and
+    # json-parses the (rare) matching lines.
+    with subprocess.Popen(
+        ["gzip", "-dc", str(path)], stdout=subprocess.PIPE, bufsize=1 << 20
+    ) as proc:
+        for line in proc.stdout:
+            i = line.find(key)
+            if i < 0:
+                continue
+            j = i + len(key)
+            if line[j : line.find(b'"', j)] in keep:
+                r = json.loads(line)
                 rows.append({k: r.get(k) for k in REVIEW_JSON_COLUMNS})
+    if proc.returncode != 0:
+        raise RuntimeError(f"gzip failed on {path}")
     df = pd.DataFrame(rows, columns=list(REVIEW_JSON_COLUMNS))
-    df = df.astype({"rating": "float64", "timestamp": "int64", "helpful_vote": "int64"}, errors="ignore")
+    df = df.astype(
+        {"rating": "float64", "timestamp": "int64", "helpful_vote": "int64"}, errors="ignore"
+    )
     tmp = out.with_suffix(".tmp.parquet")
     df.to_parquet(tmp, index=False)
     tmp.rename(out)
-    tmp_jsonl.unlink()
     return out
 
 
@@ -96,7 +102,11 @@ def normalize(extracts: list[Path], products: pd.DataFrame, snapshot_dir: Path) 
         df = pd.read_parquet(p)
         df["category_file"] = p.name.split("__")[0]
         frames.append(df)
-    raw = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=[*REVIEW_JSON_COLUMNS, "category_file"])
+    raw = (
+        pd.concat(frames, ignore_index=True)
+        if frames
+        else pd.DataFrame(columns=[*REVIEW_JSON_COLUMNS, "category_file"])
+    )
     prod = products.drop_duplicates("parent_asin")[
         ["parent_asin", "company", "ticker", "brand", "product_family", "rating_count_at_discovery"]
     ]
@@ -119,44 +129,61 @@ def normalize(extracts: list[Path], products: pd.DataFrame, snapshot_dir: Path) 
         review_id(u, ts, t, x)
         for u, ts, t, x in zip(df["user_id"], df["timestamp"], df["title"], df["text"], strict=True)
     ]
-    df = (
-        df.sort_values(["rating_count_at_discovery", "parent_asin"], ascending=[False, True])
-        .drop_duplicates("review_id")
+    df = df.sort_values(
+        ["rating_count_at_discovery", "parent_asin"], ascending=[False, True]
+    ).drop_duplicates("review_id")
+    rel = (
+        snapshot_dir.relative_to(PATHS.raw)
+        if snapshot_dir.is_relative_to(PATHS.raw)
+        else snapshot_dir
     )
-    rel = snapshot_dir.relative_to(PATHS.raw) if snapshot_dir.is_relative_to(PATHS.raw) else snapshot_dir
-    retrieved = datetime.fromtimestamp(snapshot_dir.stat().st_mtime, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    out = pd.DataFrame({
-        "review_id": df["review_id"],
-        "source": "mcauley_2023",
-        "source_url": "https://amazon-reviews-2023.github.io/",
-        "actor_name": pd.NA,
-        "actor_run_id": pd.NA,
-        "company": df["company"],
-        "ticker": df["ticker"],
-        "brand": df["brand"],
-        "product_family": df["product_family"],
-        "parent_asin": df["parent_asin"],
-        "asin": df["asin"],
-        "review_date": df["review_date"].astype(str),
-        "country": "US",
-        "rating": df["rating"],
-        "title": df["title"],
-        "body": df["text"],
-        "verified_purchase": df["verified_purchase"],
-        "vine": pd.NA,
-        "helpful_votes": df["helpful_vote"],
-        "variant_text": pd.NA,
-        "retrieved_at": retrieved,
-        "raw_ref": [f"{rel}/review_categories/{c}.jsonl.gz#user_id={u}&timestamp={ts}"
-                    for c, u, ts in zip(df["category_file"], df["user_id"], df["timestamp"], strict=True)],
-        "text_sha256": [hashlib.sha256(((t or "") + "\n" + (b or "")).encode()).hexdigest()
-                        for t, b in zip(df["title"], df["text"], strict=True)],
-    })[REVIEW_COLUMNS]
+    retrieved = datetime.fromtimestamp(snapshot_dir.stat().st_mtime, UTC).strftime(
+        "%Y-%m-%dT%H:%M:%SZ"
+    )
+    out = pd.DataFrame(
+        {
+            "review_id": df["review_id"],
+            "source": "mcauley_2023",
+            "source_url": "https://amazon-reviews-2023.github.io/",
+            "actor_name": pd.NA,
+            "actor_run_id": pd.NA,
+            "company": df["company"],
+            "ticker": df["ticker"],
+            "brand": df["brand"],
+            "product_family": df["product_family"],
+            "parent_asin": df["parent_asin"],
+            "asin": df["asin"],
+            "review_date": df["review_date"].astype(str),
+            "country": "US",
+            "rating": df["rating"],
+            "title": df["title"],
+            "body": df["text"],
+            "verified_purchase": df["verified_purchase"],
+            "vine": pd.NA,
+            "helpful_votes": df["helpful_vote"],
+            "variant_text": pd.NA,
+            "retrieved_at": retrieved,
+            "raw_ref": [
+                f"{rel}/review_categories/{c}.jsonl.gz#user_id={u}&timestamp={ts}"
+                for c, u, ts in zip(
+                    df["category_file"], df["user_id"], df["timestamp"], strict=True
+                )
+            ],
+            "text_sha256": [
+                hashlib.sha256(((t or "") + "\n" + (b or "")).encode()).hexdigest()
+                for t, b in zip(df["title"], df["text"], strict=True)
+            ],
+        }
+    )[REVIEW_COLUMNS]
     return out.sort_values(["ticker", "review_date", "review_id"]).reset_index(drop=True)
 
 
-def collect(products: pd.DataFrame, snapshot: str | None = None, categories: list[str] | None = None,
-            workers: int = 4) -> pd.DataFrame:
+def collect(
+    products: pd.DataFrame,
+    snapshot: str | None = None,
+    categories: list[str] | None = None,
+    workers: int = 4,
+) -> pd.DataFrame:
     from concurrent.futures import ProcessPoolExecutor
 
     snap = mcauley_dir(snapshot)

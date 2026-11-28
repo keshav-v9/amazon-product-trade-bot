@@ -30,9 +30,23 @@ META_COLUMNS = {
 }
 
 PRODUCT_COLUMNS = [
-    "company", "ticker", "brand", "product_family", "parent_asin", "asin", "variant", "title",
-    "url", "category", "is_official_store", "seller_of_record", "rating_count_at_discovery",
-    "avg_rating_at_discovery", "discovery_source", "retrieved_at", "notes",
+    "company",
+    "ticker",
+    "brand",
+    "product_family",
+    "parent_asin",
+    "asin",
+    "variant",
+    "title",
+    "url",
+    "category",
+    "is_official_store",
+    "seller_of_record",
+    "rating_count_at_discovery",
+    "avg_rating_at_discovery",
+    "discovery_source",
+    "retrieved_at",
+    "notes",
 ]
 
 
@@ -40,9 +54,13 @@ def mcauley_dir(snapshot: str | None = None) -> Path:
     base = PATHS.raw / "mcauley"
     if snapshot:
         return base / snapshot
-    dated = sorted(p for p in base.iterdir() if p.is_dir() and re.match(r"\d{4}-\d{2}-\d{2}$", p.name))
+    dated = sorted(
+        p for p in base.iterdir() if p.is_dir() and re.match(r"\d{4}-\d{2}-\d{2}$", p.name)
+    )
     if not dated:
-        raise FileNotFoundError(f"no McAuley snapshot under {base}; run scripts/download_mcauley.sh")
+        raise FileNotFoundError(
+            f"no McAuley snapshot under {base}; run scripts/download_mcauley.sh"
+        )
     return dated[-1]
 
 
@@ -75,7 +93,9 @@ def _slim_select(path: Path) -> str:
     """
 
 
-def scan_candidates(prefix_regex: str, out: Path | None = None, snapshot: str | None = None) -> pd.DataFrame:
+def scan_candidates(
+    prefix_regex: str, out: Path | None = None, snapshot: str | None = None
+) -> pd.DataFrame:
     """Items whose lower(store) starts with any candidate brand token (curation aid)."""
     con = duckdb.connect()
     frames = []
@@ -114,7 +134,9 @@ def extract_universe_meta(
     brands = {(c.ticker, b.name): b for c in companies for b in c.brands}
     df["admitted"] = [
         brands[(t, b)].admits(cf, title)
-        for t, b, cf, title in zip(df["ticker"], df["brand"], df["category_file"], df["title"], strict=True)
+        for t, b, cf, title in zip(
+            df["ticker"], df["brand"], df["category_file"], df["title"], strict=True
+        )
     ]
     rejected = df.loc[~df["admitted"]].assign(reject_reason="brand_rule")
     df = df.loc[df["admitted"]]
@@ -138,7 +160,11 @@ _NOISE = re.compile(
 
 
 def _is_missing(v: object) -> bool:
-    return v is None or (isinstance(v, float) and v != v) or str(v).strip().lower() in {"", "nan", "none", "n/a", "na"}
+    return (
+        v is None
+        or (isinstance(v, float) and v != v)
+        or str(v).strip().lower() in {"", "nan", "none", "n/a", "na"}
+    )
 
 
 def family_key(brand: str, title: str | None, model_name: str | None = None) -> str:
@@ -156,7 +182,9 @@ def family_key(brand: str, title: str | None, model_name: str | None = None) -> 
         m = re.sub(r"[^a-z0-9]+", "-", str(model_name).lower()).strip("-")
         if 2 <= len(m) <= 40:
             return f"{brand}|name:{m}"
-    words = [w for w in re.findall(r"[a-z0-9]+", t.lower()) if w not in {"the", "and", "with", "for"}]
+    words = [
+        w for w in re.findall(r"[a-z0-9]+", t.lower()) if w not in {"the", "and", "with", "for"}
+    ]
     return f"{brand}|title:{'-'.join(words[:5])}"
 
 
@@ -166,20 +194,29 @@ def family_table(meta: pd.DataFrame) -> pd.DataFrame:
     s = settings()["families"]
     fam = (
         meta.groupby(["ticker", "product_family"], as_index=False)
-        .agg(ratings=("rating_number", "sum"), n_listings=("parent_asin", "nunique"),
-             example_title=("title", "first"))
+        .agg(
+            ratings=("rating_number", "sum"),
+            n_listings=("parent_asin", "nunique"),
+            example_title=("title", "first"),
+        )
         .sort_values(["ticker", "ratings", "product_family"], ascending=[True, False, True])
     )
     fam["company_ratings"] = fam.groupby("ticker")["ratings"].transform("sum")
-    fam["cum_share_before"] = (fam.groupby("ticker")["ratings"].cumsum() - fam["ratings"]) / fam["company_ratings"]
+    fam["cum_share_before"] = (fam.groupby("ticker")["ratings"].cumsum() - fam["ratings"]) / fam[
+        "company_ratings"
+    ]
     fam["rank"] = fam.groupby("ticker").cumcount() + 1
     fam["priority"] = (
-        (fam["cum_share_before"] < s["coverage_target"]) & (fam["rank"] <= s["max_per_company"]) & (fam["ratings"] > 0)
+        (fam["cum_share_before"] < s["coverage_target"])
+        & (fam["rank"] <= s["max_per_company"])
+        & (fam["ratings"] > 0)
     )
     return fam.reset_index(drop=True)
 
 
-def build_products(meta: pd.DataFrame, priority_only: bool = False) -> tuple[pd.DataFrame, pd.DataFrame]:
+def build_products(
+    meta: pd.DataFrame, priority_only: bool = False
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Return (products, family table).
 
     For the McAuley backtest every matched listing is kept (`priority_only=False`): scoring cost
@@ -191,9 +228,12 @@ def build_products(meta: pd.DataFrame, priority_only: bool = False) -> tuple[pd.
     meta = meta.dropna(subset=["parent_asin"]).copy()
     meta["rating_number"] = meta["rating_number"].fillna(0).astype("int64")
     # Same parent_asin can appear in two category files; keep the record with most ratings.
-    meta = meta.sort_values(["rating_number", "parent_asin"], ascending=[False, True]).drop_duplicates("parent_asin")
+    meta = meta.sort_values(
+        ["rating_number", "parent_asin"], ascending=[False, True]
+    ).drop_duplicates("parent_asin")
     meta["product_family"] = [
-        family_key(b, t, m) for b, t, m in zip(meta["brand"], meta["title"], meta["model_name"], strict=True)
+        family_key(b, t, m)
+        for b, t, m in zip(meta["brand"], meta["title"], meta["model_name"], strict=True)
     ]
     fam = family_table(meta)
     sel = meta.merge(fam[["ticker", "product_family", "priority"]], on=["ticker", "product_family"])
@@ -201,24 +241,31 @@ def build_products(meta: pd.DataFrame, priority_only: bool = False) -> tuple[pd.
         sel = sel.loc[sel["priority"]]
     comp = {c.ticker: c.company for c in universe()}
     now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    products = pd.DataFrame({
-        "company": sel["ticker"].map(comp),
-        "ticker": sel["ticker"],
-        "brand": sel["brand"],
-        "product_family": sel["product_family"],
-        "parent_asin": sel["parent_asin"],
-        "asin": sel["parent_asin"],  # McAuley meta is parent-level; child ASINs come with reviews
-        "variant": pd.NA,
-        "title": sel["title"],
-        "url": "https://www.amazon.com/dp/" + sel["parent_asin"],
-        "category": sel["main_category"].fillna(sel["category_file"]),
-        "is_official_store": pd.NA,  # not observable in McAuley metadata
-        "seller_of_record": pd.NA,
-        "rating_count_at_discovery": sel["rating_number"],
-        "avg_rating_at_discovery": sel["average_rating"],
-        "discovery_source": "mcauley_2023_meta:" + sel["category_file"],
-        "retrieved_at": now,
-        "notes": "store=" + sel["store"] + ";model=" + sel["model"].fillna("").astype(str)
-                 + sel["priority"].map({True: ";priority", False: ""}),
-    })[PRODUCT_COLUMNS].sort_values(["ticker", "product_family", "parent_asin"])
+    products = pd.DataFrame(
+        {
+            "company": sel["ticker"].map(comp),
+            "ticker": sel["ticker"],
+            "brand": sel["brand"],
+            "product_family": sel["product_family"],
+            "parent_asin": sel["parent_asin"],
+            "asin": sel[
+                "parent_asin"
+            ],  # McAuley meta is parent-level; child ASINs come with reviews
+            "variant": pd.NA,
+            "title": sel["title"],
+            "url": "https://www.amazon.com/dp/" + sel["parent_asin"],
+            "category": sel["main_category"].fillna(sel["category_file"]),
+            "is_official_store": pd.NA,  # not observable in McAuley metadata
+            "seller_of_record": pd.NA,
+            "rating_count_at_discovery": sel["rating_number"],
+            "avg_rating_at_discovery": sel["average_rating"],
+            "discovery_source": "mcauley_2023_meta:" + sel["category_file"],
+            "retrieved_at": now,
+            "notes": "store="
+            + sel["store"]
+            + ";model="
+            + sel["model"].fillna("").astype(str)
+            + sel["priority"].map({True: ";priority", False: ""}),
+        }
+    )[PRODUCT_COLUMNS].sort_values(["ticker", "product_family", "parent_asin"])
     return products.reset_index(drop=True), fam

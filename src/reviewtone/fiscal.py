@@ -88,7 +88,9 @@ class CalendarRule:
         """End date of the fiscal year whose anchor falls in calendar `year`."""
         if self.kind == "month_end":
             return month_end(year, self.fye_month)
-        anchor = date(year, self.fye_month, min(self.fye_day, calendar.monthrange(year, self.fye_month)[1]))
+        anchor = date(
+            year, self.fye_month, min(self.fye_day, calendar.monthrange(year, self.fye_month)[1])
+        )
         return weekday_closest_to(anchor, WEEKDAYS[self.weekday])
 
 
