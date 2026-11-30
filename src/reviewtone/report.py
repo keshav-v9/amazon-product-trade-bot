@@ -34,7 +34,7 @@ def write_report() -> str:
     from reviewtone.pipeline import get_cutoff
 
     cutoff = get_cutoff()
-    q = pd.read_csv(PATHS.processed / "quarterly_tone.csv")
+    q = pd.read_csv(PATHS.processed / "quarterly_tone.csv", low_memory=False)
     val = (
         (PATHS.outputs / "scorer_validation.md").read_text()
         if (PATHS.outputs / "scorer_validation.md").exists()

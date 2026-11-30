@@ -68,9 +68,9 @@ def trace(n: int = 10, seed: int = 11) -> list[str]:
 
 
 def rerun_identical() -> str:
-    before = pd.read_csv(PATHS.processed / "quarterly_tone.csv")
+    before = pd.read_csv(PATHS.processed / "quarterly_tone.csv", low_memory=False)
     after = step_aggregate()
-    after = pd.read_csv(PATHS.processed / "quarterly_tone.csv")
+    after = pd.read_csv(PATHS.processed / "quarterly_tone.csv", low_memory=False)
     try:
         pd.testing.assert_frame_equal(before, after)
         return f"Re-aggregated {len(after):,} quarterly rows from the cached sample + scores: **identical**."

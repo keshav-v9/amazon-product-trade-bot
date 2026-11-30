@@ -292,7 +292,7 @@ function render(){
  // heatmap
  const fams = [...new Set(c.heat.map(h=>h.entity))]; const z = fams.map(fm=>x.map(l=>{const h=c.heat.find(h=>h.entity===fm&&h.quarter_label===l);return h?h.mean_tone:null}));
  const zt = fams.map(fm=>x.map(l=>{const h=c.heat.find(h=>h.entity===fm&&h.quarter_label===l);return h?`n=${h.n_product_reviews}`:""}));
- Plotly.react("p-map",[{type:"heatmap",z,x,y:fams.map(s=>s.split("|").slice(1).join("|").slice(0,40)),text:zt,zmin:-2,zmax:2,
+ Plotly.react("p-map",[{type:"heatmap",z,x,y:fams.map(s=>{const v=s.split("|").slice(1).join("|").replace(/^(model|name|title):/,"");return v.length>28?v.slice(0,27)+"…":v}),text:zt,zmin:-2,zmax:2,
   colorscale:[[0,css("--red")],[0.5,css("--surface2")],[1,css("--blue")]],hovertemplate:"%{y}<br>%{x}: tone %{z:.2f} %{text}<extra></extra>",xgap:2,ygap:2,colorbar:{title:"tone"}}],
   layout({margin:{l:220,r:16,t:16,b:70},hovermode:"closest"}),cfg);
  // tone

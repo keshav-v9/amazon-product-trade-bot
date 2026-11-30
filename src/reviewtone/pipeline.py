@@ -675,7 +675,7 @@ def step_evaluate() -> dict:
     from reviewtone.outcomes.sec import require_prereg
 
     require_prereg()
-    q = pd.read_csv(PATHS.processed / "quarterly_tone.csv")
+    q = pd.read_csv(PATHS.processed / "quarterly_tone.csv", low_memory=False)
     revenue = pd.read_csv(PATHS.processed / "revenue.csv", parse_dates=["filed_date"])
     earnings = pd.read_csv(PATHS.processed / "earnings_dates.csv", parse_dates=["announce_date"])
     earnings["announce_date"] = earnings["announce_date"].dt.date
@@ -810,7 +810,7 @@ def step_report_outputs() -> dict:
     from reviewtone import charts
     from reviewtone.dashboard import build_dashboard
 
-    q = pd.read_csv(PATHS.processed / "quarterly_tone.csv")
+    q = pd.read_csv(PATHS.processed / "quarterly_tone.csv", low_memory=False)
     products = pd.read_csv(PATHS.processed / "products.csv", dtype=str)
     pop = pd.read_csv(PATHS.processed / "population_counts.csv")
     ev = revenue = prices = None
